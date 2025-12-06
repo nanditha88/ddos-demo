@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Python: Run ddos_dashboard_app (Flask)",
+      "type": "python",
+      "request": "launch",
+      "program": "${workspaceFolder}/ddos_dashboard_app.py",
+      "console": "integratedTerminal",
+      "args": ["--dry-run"]
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+<!-- templates/index.html -->
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>DDoS Detection Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="//cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 16px; }
+    .card { border: 1px solid #ddd; padding: 12px; margin-bottom: 12px; border-radius: 8px; }
+    #charts { display:flex; gap:12px; }
+    canvas { background: #fff; border-radius: 8px; padding: 8px; }
+    table { width:100%; border-collapse: collapse;}
+    th, td { border-bottom:1px solid #eee; padding:6px; text-align:left;}
+  </style>
+</head>
+<body>
+  <h2>DDoS Detection & Mitigation — Dashboard</h2>
+  <div class="card">
+    <strong>Realtime Metrics</strong> — total requests last minute: <span id="total_last_min">0</span>
+  </div>
+
+  <div id="charts">
+    <div class="card" style="flex:1">
+      <h4>Requests per second (last 60s)</h4>
+      <canvas id="rpsChart" width="600" height="200"></canvas>
+    </div>
+    <div class="card" style="width:360px">
+      <h4>Blocked IPs</h4>
+      <ul id="blockedList"></ul>
+      <h4>Top Talkers</h4>
+      <table>
+        <thead><tr><th>IP</th><th>Req Count</th></tr></thead>
+        <tbody id="topTalkers"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>Events</h4>
+    <div id="events"></div>
+  </div>
+
+<script>
+  const socket = io();
+
+  let rpsChart;
+  function initChart() {
+    const ctx = document.getElementById('rpsChart').getContext('2d');
+    rpsChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: Array.from({length:60}, (_,i) => i - 59),
+        datasets: [{
+          label: 'rps',
+          data: Array(60).fill(0),
+          fill: true,
+          tension: 0.3,
+        }]
+      },
+      options: {
+        animation: false,
+        scales: {
+          x: { display: true, title: { display: true, text: 'seconds ago'} },
+          y: { beginAtZero: true }
+        }
+      }
+    });
+  }
+
+  socket.on('connect', () => {
+    console.log('connected');
+  });
+
+  socket.on('stats', (payload) => {
+    document.getElementById('total_last_min').innerText = payload.total_last_min;
+    // update chart
+    if (payload.rps_series) {
+      const arr = payload.rps_series.slice(-60);
+      rpsChart.data.datasets[0].data = arr;
+      // labels: seconds ago
+      rpsChart.update();
+    }
+    // blocked
+    const bl = document.getElementById('blockedList');
+    bl.innerHTML = '';
+    payload.blocked.forEach(b => {
+      const li = document.createElement('li');
+      const expires = new Date(b.expires_at*1000);
+      li.innerText = `${b.ip} (until ${expires.toLocaleTimeString()}) reason:${b.reason}`;
+      bl.appendChild(li);
+    });
+
+    // top talkers
+    const tt = document.getElementById('topTalkers');
+    tt.innerHTML = '';
+    payload.top_ips.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.ip}</td><td>${r.req_count}</td>`;
+      tt.appendChild(tr);
+    });
+  });
+
+  socket.on('blocked_ip', (payload) => {
+    const ev = document.getElementById('events');
+    const div = document.createElement('div');
+    div.innerText = `[${new Date().toLocaleTimeString()}] Blocked IP: ${payload.ip} reason:${payload.reason} score:${payload.score}`;
+    ev.prepend(div);
+  });
+
+  initChart();
+</script>
+</body>
+</html>
